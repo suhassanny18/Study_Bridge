@@ -1,0 +1,289 @@
+{
+  "entities": {
+    "StudentProfile": {
+      "title": "StudentProfile",
+      "description": "Structured student profile with academic background, study preferences, INR budget, English tests, assigned counsellor reference, and account status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "highestQualification": { "type": "string" },
+        "currentDegree": { "type": "string" },
+        "specialization": { "type": "string" },
+        "collegeName": { "type": "string" },
+        "graduationYear": { "type": "string" },
+        "cgpaOrPercentage": { "type": "string" },
+        "backlogs": { "type": "string" },
+        "workExperience": { "type": "string" },
+        "targetQualification": { "type": "string" },
+        "preferredCourse": { "type": "string" },
+        "preferredCountry": { "type": "string" },
+        "preferredIntake": { "type": "string" },
+        "preferredUniversityType": { "type": "string" },
+        "preferredDuration": { "type": "string" },
+        "totalBudgetInr": { "type": "string" },
+        "annualTuitionBudgetInr": { "type": "string" },
+        "livingFundingAbility": { "type": "string" },
+        "scholarshipInterest": { "type": "boolean" },
+        "englishTestType": { "type": "string" },
+        "englishTestScore": { "type": "string" },
+        "assignedEmployeeId": { "type": "string" },
+        "assignedEmployeeName": { "type": "string" },
+        "accountStatus": { "type": "string", "enum": ["Active", "Inactive", "Suspended"] },
+        "counsellingStage": { "type": "string" },
+        "sharedCounsellorSummary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "studentName", "email", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "model"] },
+        "text": { "type": "string" },
+        "timestampMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "role", "text", "timestampMs", "createdAt", "updatedAt"]
+    },
+    "SavedUniversity": {
+      "title": "SavedUniversity",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "universityName": { "type": "string" },
+        "countryCity": { "type": "string" },
+        "courseName": { "type": "string" },
+        "category": { "type": "string", "enum": ["Ambitious", "Target", "Safer Options"] },
+        "duration": { "type": "string" },
+        "tuitionFee": { "type": "string" },
+        "livingExpenses": { "type": "string" },
+        "academicEligibility": { "type": "string" },
+        "englishRequirements": { "type": "string" },
+        "intakes": { "type": "string" },
+        "deadlines": { "type": "string" },
+        "scholarships": { "type": "string" },
+        "officialWebsite": { "type": "string" },
+        "reasoning": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "universityName", "countryCity", "courseName", "category", "createdAt", "updatedAt"]
+    },
+    "RoadmapStage": {
+      "title": "RoadmapStage",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "stageNumber": { "type": "integer" },
+        "title": { "type": "string" },
+        "summary": { "type": "string" },
+        "timeline": { "type": "string" },
+        "tasks": { "type": "array" },
+        "completedTasks": { "type": "array" },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "stageNumber", "title", "summary", "timeline", "tasks", "completedTasks", "completed", "createdAt", "updatedAt"]
+    },
+    "CounsellingLead": {
+      "title": "CounsellingLead",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "preferredCourse": { "type": "string" },
+        "preferredCountry": { "type": "string" },
+        "counsellingInterest": { "type": "string" },
+        "leadStatus": { "type": "string", "enum": ["New"] },
+        "consentGiven": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "studentName", "phone", "email", "preferredCourse", "preferredCountry", "counsellingInterest", "leadStatus", "consentGiven", "createdAt", "updatedAt"]
+    },
+    "EmployeeProfile": {
+      "title": "EmployeeProfile",
+      "description": "Admin-provisioned employee/counsellor profile (never stores passwords).",
+      "type": "object",
+      "properties": {
+        "employeeId": { "type": "string" },
+        "fullName": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "designation": { "type": "string" },
+        "department": { "type": "string" },
+        "status": { "type": "string", "enum": ["Active", "Inactive", "Suspended"] },
+        "createdBy": { "type": "string" },
+        "assignedStudentCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["employeeId", "fullName", "email", "status", "createdAt", "updatedAt"]
+    },
+    "InternalCounsellingNote": {
+      "title": "InternalCounsellingNote",
+      "description": "Employee/Admin internal counselling note isolated from students.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "noteType": { "type": "string" },
+        "content": { "type": "string" },
+        "outcome": { "type": "string" },
+        "suggestedUniversities": { "type": "string" },
+        "nextFollowUpDate": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "authorId", "content", "createdAt", "updatedAt"]
+    },
+    "ManagedLead": {
+      "title": "ManagedLead",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "assignedEmployeeId": { "type": "string" },
+        "assignedEmployeeName": { "type": "string" },
+        "studentName": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "leadStatus": { "type": "string" },
+        "consentGiven": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentName", "phone", "email", "leadStatus", "consentGiven", "createdAt", "updatedAt"]
+    },
+    "UniversityApplication": {
+      "title": "UniversityApplication",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "assignedEmployeeId": { "type": "string" },
+        "universityName": { "type": "string" },
+        "courseName": { "type": "string" },
+        "country": { "type": "string" },
+        "intake": { "type": "string" },
+        "status": { "type": "string" },
+        "deadline": { "type": "string" },
+        "counsellorRemarks": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "universityName", "courseName", "status", "createdAt", "updatedAt"]
+    },
+    "StudentDocument": {
+      "title": "StudentDocument",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "assignedEmployeeId": { "type": "string" },
+        "category": { "type": "string" },
+        "fileName": { "type": "string" },
+        "mimeType": { "type": "string" },
+        "fileSizeBytes": { "type": "integer" },
+        "storagePath": { "type": "string" },
+        "downloadUrl": { "type": "string" },
+        "status": { "type": "string" },
+        "rejectionReason": { "type": "string" },
+        "reviewedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "category", "fileName", "fileSizeBytes", "status", "createdAt", "updatedAt"]
+    },
+    "CounsellingAppointment": {
+      "title": "CounsellingAppointment",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "assignedEmployeeId": { "type": "string" },
+        "preferredDate": { "type": "string" },
+        "preferredTime": { "type": "string" },
+        "status": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "preferredDate", "preferredTime", "status", "createdAt", "updatedAt"]
+    },
+    "FollowUpTask": {
+      "title": "FollowUpTask",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "assignedEmployeeId": { "type": "string" },
+        "title": { "type": "string" },
+        "status": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "assignedEmployeeId", "title", "status", "createdAt", "updatedAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "type": "object",
+      "properties": {
+        "targetUserId": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "category": { "type": "string" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["targetUserId", "title", "message", "read", "createdAt", "updatedAt"]
+    },
+    "SystemSettings": {
+      "title": "SystemSettings",
+      "type": "object",
+      "properties": {
+        "consultancyName": { "type": "string" },
+        "supportPhone": { "type": "string" },
+        "allowStudentSelfRegistration": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "actorRole": { "type": "string" },
+        "action": { "type": "string" },
+        "targetId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "action", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/StudentProfile" } },
+    "/users/{userId}/messages/{messageId}": { "schema": { "$ref": "#/entities/ChatMessage" } },
+    "/users/{userId}/shortlist/{universityId}": { "schema": { "$ref": "#/entities/SavedUniversity" } },
+    "/users/{userId}/roadmap_stages/{stageId}": { "schema": { "$ref": "#/entities/RoadmapStage" } },
+    "/users/{userId}/leads/{leadId}": { "schema": { "$ref": "#/entities/CounsellingLead" } },
+    "/users/{userId}/internal_notes/{noteId}": { "schema": { "$ref": "#/entities/InternalCounsellingNote" } },
+    "/employees/{employeeId}": { "schema": { "$ref": "#/entities/EmployeeProfile" } },
+    "/leads/{leadId}": { "schema": { "$ref": "#/entities/ManagedLead" } },
+    "/applications/{applicationId}": { "schema": { "$ref": "#/entities/UniversityApplication" } },
+    "/documents/{documentId}": { "schema": { "$ref": "#/entities/StudentDocument" } },
+    "/appointments/{appointmentId}": { "schema": { "$ref": "#/entities/CounsellingAppointment" } },
+    "/tasks/{taskId}": { "schema": { "$ref": "#/entities/FollowUpTask" } },
+    "/notifications/{notificationId}": { "schema": { "$ref": "#/entities/AppNotification" } },
+    "/catalogue_countries/{countryId}": { "schema": { "type": "object" } },
+    "/catalogue_universities/{universityId}": { "schema": { "type": "object" } },
+    "/system_settings/{settingId}": { "schema": { "$ref": "#/entities/SystemSettings" } },
+    "/audit_logs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" } }
+  }
+}

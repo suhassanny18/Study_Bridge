@@ -1,0 +1,716 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL ROLE & STATUS PRIMITIVES ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function role() {
+      return isSignedIn() && ('role' in request.auth.token) ? request.auth.token.role : '';
+    }
+
+    function isAccountActive() {
+      return isSignedIn() && (
+        !('status' in request.auth.token) || request.auth.token.status == 'Active'
+      );
+    }
+
+    function isStudent() {
+      return isAccountActive() && role() == 'student';
+    }
+
+    function isEmployee() {
+      return isAccountActive() && role() == 'employee';
+    }
+
+    function isAdmin() {
+      return isAccountActive() && role() == 'admin';
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isStudentDocActive(userId) {
+      return !exists(/databases/$(database)/documents/users/$(userId)) ||
+             !('accountStatus' in get(/databases/$(database)/documents/users/$(userId)).data) ||
+             get(/databases/$(database)/documents/users/$(userId)).data.accountStatus == 'Active';
+    }
+
+    function isEmployeeDocActive(empId) {
+      return !exists(/databases/$(database)/documents/employees/$(empId)) ||
+             !('status' in get(/databases/$(database)/documents/employees/$(empId)).data) ||
+             get(/databases/$(database)/documents/employees/$(empId)).data.status == 'Active';
+    }
+
+    function isAssignedEmployee(studentId) {
+      return isEmployee() &&
+             isEmployeeDocActive(request.auth.uid) &&
+             exists(/databases/$(database)/documents/users/$(studentId)) &&
+             get(/databases/$(database)/documents/users/$(studentId)).data.assignedEmployeeId == request.auth.uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOptionalTimestamp(data, field) {
+      return !(field in data) || data[field] == null || isValidTimestamp(data[field]);
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // --- ENTITY VALIDATION HELPERS ---
+    function isValidStudentProfile(data, userId) {
+      return data.userId == userId &&
+             data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 100 &&
+             data.email is string && data.email.size() <= 150 &&
+             isOptionalString(data, 'phone', 30) &&
+             isOptionalString(data, 'highestQualification', 100) &&
+             isOptionalString(data, 'currentDegree', 120) &&
+             isOptionalString(data, 'specialization', 120) &&
+             isOptionalString(data, 'collegeName', 150) &&
+             isOptionalString(data, 'graduationYear', 20) &&
+             isOptionalString(data, 'cgpaOrPercentage', 40) &&
+             isOptionalString(data, 'backlogs', 40) &&
+             isOptionalString(data, 'workExperience', 120) &&
+             isOptionalString(data, 'targetQualification', 50) &&
+             isOptionalString(data, 'preferredCourse', 120) &&
+             isOptionalString(data, 'preferredCountry', 80) &&
+             isOptionalString(data, 'preferredIntake', 60) &&
+             isOptionalString(data, 'preferredUniversityType', 60) &&
+             isOptionalString(data, 'preferredDuration', 50) &&
+             isOptionalString(data, 'totalBudgetInr', 60) &&
+             isOptionalString(data, 'annualTuitionBudgetInr', 60) &&
+             isOptionalString(data, 'livingFundingAbility', 120) &&
+             (!('scholarshipInterest' in data) || data.scholarshipInterest is bool) &&
+             isOptionalString(data, 'englishTestType', 40) &&
+             isOptionalString(data, 'englishTestScore', 40) &&
+             isOptionalString(data, 'assignedEmployeeId', 128) &&
+             isOptionalString(data, 'assignedEmployeeName', 120) &&
+             (!('accountStatus' in data) || data.accountStatus in ['Active', 'Inactive', 'Suspended']) &&
+             isOptionalString(data, 'counsellingStage', 80) &&
+             isOptionalString(data, 'sharedCounsellorSummary', 2000) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidChatMessage(data, userId) {
+      return data.userId == userId &&
+             data.role is string && data.role in ['user', 'model'] &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 20000 &&
+             data.timestampMs is int && data.timestampMs >= 0 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSavedUniversity(data, userId) {
+      return data.userId == userId &&
+             data.universityName is string && data.universityName.size() >= 1 && data.universityName.size() <= 200 &&
+             data.countryCity is string && data.countryCity.size() >= 1 && data.countryCity.size() <= 150 &&
+             data.courseName is string && data.courseName.size() >= 1 && data.courseName.size() <= 200 &&
+             data.category is string && data.category in ['Ambitious', 'Target', 'Safer Options'] &&
+             isOptionalString(data, 'duration', 80) &&
+             isOptionalString(data, 'tuitionFee', 150) &&
+             isOptionalString(data, 'livingExpenses', 150) &&
+             isOptionalString(data, 'academicEligibility', 400) &&
+             isOptionalString(data, 'englishRequirements', 250) &&
+             isOptionalString(data, 'intakes', 120) &&
+             isOptionalString(data, 'deadlines', 200) &&
+             isOptionalString(data, 'scholarships', 400) &&
+             isOptionalString(data, 'officialWebsite', 300) &&
+             isOptionalString(data, 'reasoning', 600) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRoadmapStage(data, userId) {
+      return data.userId == userId &&
+             data.stageNumber is int && data.stageNumber >= 1 && data.stageNumber <= 8 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 150 &&
+             data.summary is string && data.summary.size() <= 600 &&
+             data.timeline is string && data.timeline.size() <= 120 &&
+             data.tasks is list && data.tasks.size() <= 20 && (data.tasks.size() == 0 || data.tasks[0] is string) &&
+             data.completedTasks is list && data.completedTasks.size() <= 20 && (data.completedTasks.size() == 0 || data.completedTasks[0] is string) &&
+             data.completed is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCounsellingLead(data, userId) {
+      return data.userId == userId &&
+             data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 100 &&
+             data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 30 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 150 &&
+             isOptionalString(data, 'academicQualification', 120) &&
+             isOptionalString(data, 'specialization', 120) &&
+             isOptionalString(data, 'cgpaOrPercentage', 40) &&
+             isOptionalString(data, 'backlogs', 40) &&
+             data.preferredCourse is string && data.preferredCourse.size() <= 120 &&
+             data.preferredCountry is string && data.preferredCountry.size() <= 80 &&
+             isOptionalString(data, 'budgetInr', 60) &&
+             isOptionalString(data, 'englishTest', 60) &&
+             isOptionalString(data, 'intendedIntake', 60) &&
+             data.counsellingInterest is string && data.counsellingInterest.size() <= 500 &&
+             data.leadStatus == 'New' &&
+             data.consentGiven == true &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidApplicationStatus(s) {
+      return s in [
+        'Not Started', 'Preparing', 'Documents Pending', 'Submitted',
+        'Under Review', 'Offer Received', 'Conditional Offer', 'Rejected',
+        'Accepted', 'Visa Process', 'Completed'
+      ];
+    }
+
+    function isValidDocumentStatus(s) {
+      return s in ['Pending', 'Under Review', 'Verified', 'Rejected', 'Reupload Required'];
+    }
+
+    function isValidAppointmentStatus(s) {
+      return s in ['Requested', 'Confirmed', 'Rescheduled', 'Completed', 'Cancelled'];
+    }
+
+    function isValidLeadStatus(s) {
+      return s in ['New', 'Contacted', 'Counselling Scheduled', 'In Progress', 'Converted', 'Not Interested', 'Closed'];
+    }
+
+    function isValidTaskStatus(s) {
+      return s in ['Pending', 'In Progress', 'Completed', 'Overdue'];
+    }
+
+    // --- 1. USERS (STUDENTS) & PRESERVED STUDENT SUBCOLLECTIONS ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (
+        isAdmin() ||
+        (isStudent() && isOwner(userId) && (resource == null || !('accountStatus' in existing()) || existing().accountStatus == 'Active')) ||
+        (isEmployee() && isEmployeeDocActive(request.auth.uid) && resource != null && existing().assignedEmployeeId == request.auth.uid)
+      );
+
+      allow list: if isAdmin() || (isEmployee() && isEmployeeDocActive(request.auth.uid) && resource.data.assignedEmployeeId == request.auth.uid);
+
+      allow create: if isValidId(userId) && (isAdmin() || (isStudent() && isOwner(userId))) &&
+                       incoming().keys().hasAll(['userId', 'studentName', 'email', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'studentName', 'email', 'phone',
+                         'highestQualification', 'currentDegree', 'specialization',
+                         'collegeName', 'graduationYear', 'cgpaOrPercentage',
+                         'backlogs', 'workExperience', 'targetQualification',
+                         'preferredCourse', 'preferredCountry', 'preferredIntake',
+                         'preferredUniversityType', 'preferredDuration',
+                         'totalBudgetInr', 'annualTuitionBudgetInr',
+                         'livingFundingAbility', 'scholarshipInterest',
+                         'englishTestType', 'englishTestScore',
+                         'assignedEmployeeId', 'assignedEmployeeName',
+                         'accountStatus', 'counsellingStage', 'sharedCounsellorSummary',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidStudentProfile(incoming(), userId) &&
+                       (isAdmin() || (
+                         (!('assignedEmployeeId' in incoming()) || incoming().assignedEmployeeId == '') &&
+                         (!('assignedEmployeeName' in incoming()) || incoming().assignedEmployeeName == '') &&
+                         (!('accountStatus' in incoming()) || incoming().accountStatus == 'Active') &&
+                         (!('counsellingStage' in incoming()) || incoming().counsellingStage == 'Initial') &&
+                         (!('sharedCounsellorSummary' in incoming()) || incoming().sharedCounsellorSummary == '')
+                       ));
+
+      allow update: if isValidId(userId) &&
+                       isValidStudentProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() ||
+                         (isStudent() && isOwner(userId) &&
+                          (!('accountStatus' in existing()) || existing().accountStatus == 'Active') &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'studentName', 'email', 'phone',
+                            'highestQualification', 'currentDegree', 'specialization',
+                            'collegeName', 'graduationYear', 'cgpaOrPercentage',
+                            'backlogs', 'workExperience', 'targetQualification',
+                            'preferredCourse', 'preferredCountry', 'preferredIntake',
+                            'preferredUniversityType', 'preferredDuration',
+                            'totalBudgetInr', 'annualTuitionBudgetInr',
+                            'livingFundingAbility', 'scholarshipInterest',
+                            'englishTestType', 'englishTestScore',
+                            'updatedAt'
+                          ])) ||
+                         (isEmployee() && isEmployeeDocActive(request.auth.uid) &&
+                          existing().assignedEmployeeId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'counsellingStage', 'sharedCounsellorSummary', 'updatedAt'
+                          ]))
+                       );
+
+      allow delete: if isAdmin() || (isStudent() && isOwner(userId) && isStudentDocActive(userId));
+
+      match /messages/{messageId} {
+        allow get: if isStudent() && isOwner(userId) && isStudentDocActive(userId) && isValidId(messageId);
+        allow list: if isStudent() && isOwner(userId) && isStudentDocActive(userId);
+
+        allow create: if isStudent() && isOwner(userId) && isStudentDocActive(userId) &&
+                         isValidId(messageId) &&
+                         incoming().keys().hasAll(['userId', 'role', 'text', 'timestampMs', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'role', 'text', 'timestampMs', 'createdAt', 'updatedAt']) &&
+                         isValidChatMessage(incoming(), userId);
+
+        allow update: if false;
+        allow delete: if isStudent() && isOwner(userId) && isStudentDocActive(userId) && isValidId(messageId);
+      }
+
+      match /shortlist/{universityId} {
+        allow get: if isValidId(universityId) && (
+          isAdmin() ||
+          (isStudent() && isOwner(userId) && isStudentDocActive(userId)) ||
+          isAssignedEmployee(userId)
+        );
+        allow list: if isAdmin() || (isStudent() && isOwner(userId) && isStudentDocActive(userId)) || isAssignedEmployee(userId);
+
+        allow create: if isStudent() && isOwner(userId) && isStudentDocActive(userId) &&
+                         isValidId(universityId) &&
+                         incoming().keys().hasAll(['userId', 'universityName', 'countryCity', 'courseName', 'category', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'universityName', 'countryCity', 'courseName', 'category',
+                           'duration', 'tuitionFee', 'livingExpenses', 'academicEligibility',
+                           'englishRequirements', 'intakes', 'deadlines', 'scholarships',
+                           'officialWebsite', 'reasoning', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidSavedUniversity(incoming(), userId);
+
+        allow update: if isStudent() && isOwner(userId) && isStudentDocActive(userId) &&
+                         isValidId(universityId) &&
+                         isValidSavedUniversity(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'universityName', 'countryCity', 'courseName', 'category',
+                           'duration', 'tuitionFee', 'livingExpenses', 'academicEligibility',
+                           'englishRequirements', 'intakes', 'deadlines', 'scholarships',
+                           'officialWebsite', 'reasoning', 'updatedAt'
+                         ]);
+
+        allow delete: if isStudent() && isOwner(userId) && isStudentDocActive(userId) && isValidId(universityId);
+      }
+
+      match /roadmap_stages/{stageId} {
+        allow get: if isValidId(stageId) && (
+          isAdmin() ||
+          (isStudent() && isOwner(userId) && isStudentDocActive(userId)) ||
+          isAssignedEmployee(userId)
+        );
+        allow list: if isAdmin() || (isStudent() && isOwner(userId) && isStudentDocActive(userId)) || isAssignedEmployee(userId);
+
+        allow create: if isValidId(stageId) &&
+                         (isAdmin() || (isStudent() && isOwner(userId) && isStudentDocActive(userId)) || isAssignedEmployee(userId)) &&
+                         incoming().keys().hasAll(['userId', 'stageNumber', 'title', 'summary', 'timeline', 'tasks', 'completedTasks', 'completed', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'stageNumber', 'title', 'summary', 'timeline', 'tasks', 'completedTasks', 'completed', 'createdAt', 'updatedAt']) &&
+                         isValidRoadmapStage(incoming(), userId);
+
+        allow update: if isValidId(stageId) &&
+                         (isAdmin() || (isStudent() && isOwner(userId) && isStudentDocActive(userId)) || isAssignedEmployee(userId)) &&
+                         isValidRoadmapStage(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'stageNumber', 'title', 'summary', 'timeline',
+                           'tasks', 'completedTasks', 'completed', 'updatedAt'
+                         ]);
+
+        allow delete: if isAdmin() || (isStudent() && isOwner(userId) && isStudentDocActive(userId) && isValidId(stageId));
+      }
+
+      match /leads/{leadId} {
+        allow get: if isValidId(leadId) && (isAdmin() || (isStudent() && isOwner(userId) && isStudentDocActive(userId)) || isAssignedEmployee(userId));
+        allow list: if isAdmin() || (isStudent() && isOwner(userId) && isStudentDocActive(userId)) || isAssignedEmployee(userId);
+
+        allow create: if isStudent() && isOwner(userId) && isStudentDocActive(userId) &&
+                         isValidId(leadId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'studentName', 'phone', 'email',
+                           'preferredCourse', 'preferredCountry', 'counsellingInterest',
+                           'leadStatus', 'consentGiven', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'studentName', 'phone', 'email',
+                           'academicQualification', 'specialization', 'cgpaOrPercentage',
+                           'backlogs', 'preferredCourse', 'preferredCountry',
+                           'budgetInr', 'englishTest', 'intendedIntake',
+                           'counsellingInterest', 'leadStatus', 'consentGiven',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidCounsellingLead(incoming(), userId);
+
+        allow update: if false;
+        allow delete: if isAdmin() || (isStudent() && isOwner(userId) && isStudentDocActive(userId) && isValidId(leadId));
+      }
+
+      // Internal employee-only counselling notes: NEVER readable or writable by students!
+      match /internal_notes/{noteId} {
+        allow get: if isValidId(noteId) && (isAdmin() || isAssignedEmployee(userId));
+        allow list: if isAdmin() || isAssignedEmployee(userId);
+        allow create: if isValidId(noteId) &&
+                         (isAdmin() || (isAssignedEmployee(userId) && incoming().authorId == request.auth.uid)) &&
+                         incoming().studentId == userId &&
+                         incoming().content is string && incoming().content.size() >= 1 && incoming().content.size() <= 4000 &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt);
+        allow update: if isValidId(noteId) &&
+                         (isAdmin() || (isAssignedEmployee(userId) && existing().authorId == request.auth.uid)) &&
+                         incoming().studentId == existing().studentId &&
+                         incoming().authorId == existing().authorId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt);
+        allow delete: if isAdmin();
+      }
+    }
+
+    // --- 2. EMPLOYEES & ADMINS ---
+    match /employees/{employeeId} {
+      allow get: if isValidId(employeeId) && (
+        isAdmin() ||
+        (isEmployee() && request.auth.uid == employeeId) ||
+        (isStudent() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.assignedEmployeeId == employeeId)
+      );
+      allow list: if isAdmin() || (isEmployee() && resource.data.employeeId == request.auth.uid);
+
+      // Only Admin (or Admin SDK Cloud Functions) can create/modify employee accounts
+      allow create: if isAdmin() &&
+                       isValidId(employeeId) &&
+                       incoming().employeeId == employeeId &&
+                       incoming().fullName is string && incoming().fullName.size() >= 1 && incoming().fullName.size() <= 100 &&
+                       incoming().email is string && incoming().email.size() <= 150 &&
+                       incoming().status in ['Active', 'Inactive', 'Suspended'] &&
+                       !('password' in incoming()) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isAdmin() &&
+                       isValidId(employeeId) &&
+                       incoming().employeeId == existing().employeeId &&
+                       incoming().status in ['Active', 'Inactive', 'Suspended'] &&
+                       !('password' in incoming()) &&
+                       isValidTimestamp(incoming().updatedAt);
+
+      allow delete: if isAdmin();
+    }
+
+    match /admins/{adminId} {
+      allow read: if isAdmin();
+      allow write: if false; // Provisioned solely via external Admin SDK bootstrap script
+    }
+
+    // --- 3. TOP-LEVEL LEADS ---
+    match /leads/{leadId} {
+      allow get: if isValidId(leadId) && (
+        isAdmin() ||
+        (isStudent() && isStudentDocActive(request.auth.uid) && existing().studentId == request.auth.uid) ||
+        (isEmployee() && isEmployeeDocActive(request.auth.uid) && existing().assignedEmployeeId == request.auth.uid)
+      );
+      allow list: if isAdmin() ||
+        (isStudent() && isStudentDocActive(request.auth.uid) && resource.data.studentId == request.auth.uid) ||
+        (isEmployee() && isEmployeeDocActive(request.auth.uid) && resource.data.assignedEmployeeId == request.auth.uid);
+
+      allow create: if isValidId(leadId) &&
+                       incoming().studentName is string && incoming().studentName.size() >= 1 && incoming().studentName.size() <= 100 &&
+                       incoming().phone is string && incoming().phone.size() >= 6 && incoming().phone.size() <= 30 &&
+                       incoming().email is string && incoming().email.size() >= 3 && incoming().email.size() <= 150 &&
+                       incoming().consentGiven == true &&
+                       isValidLeadStatus(incoming().leadStatus) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) && (
+                         isAdmin() ||
+                         (isStudent() && isStudentDocActive(request.auth.uid) &&
+                          incoming().studentId == request.auth.uid &&
+                          incoming().leadStatus == 'New' &&
+                          (!('assignedEmployeeId' in incoming()) || incoming().assignedEmployeeId == ''))
+                       );
+
+      allow update: if isValidId(leadId) &&
+                       isValidLeadStatus(incoming().leadStatus) &&
+                       incoming().studentId == existing().studentId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) && (
+                         isAdmin() ||
+                         (isEmployee() && isEmployeeDocActive(request.auth.uid) &&
+                          existing().assignedEmployeeId == request.auth.uid &&
+                          incoming().assignedEmployeeId == existing().assignedEmployeeId &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'leadStatus', 'followUpRemarks', 'contactHistory', 'nextFollowUpDate', 'updatedAt'
+                          ]))
+                       );
+
+      allow delete: if isAdmin();
+    }
+
+    // --- 4. UNIVERSITY APPLICATIONS ---
+    match /applications/{applicationId} {
+      allow get: if isValidId(applicationId) && (
+        isAdmin() ||
+        (isStudent() && isStudentDocActive(request.auth.uid) && existing().studentId == request.auth.uid) ||
+        (isEmployee() && isEmployeeDocActive(request.auth.uid) && existing().assignedEmployeeId == request.auth.uid)
+      );
+      allow list: if isAdmin() ||
+        (isStudent() && isStudentDocActive(request.auth.uid) && resource.data.studentId == request.auth.uid) ||
+        (isEmployee() && isEmployeeDocActive(request.auth.uid) && resource.data.assignedEmployeeId == request.auth.uid);
+
+      allow create: if isValidId(applicationId) &&
+                       incoming().universityName is string && incoming().universityName.size() >= 1 && incoming().universityName.size() <= 200 &&
+                       incoming().courseName is string && incoming().courseName.size() >= 1 && incoming().courseName.size() <= 200 &&
+                       isValidApplicationStatus(incoming().status) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) && (
+                         isAdmin() ||
+                         (isStudent() && isStudentDocActive(request.auth.uid) &&
+                          incoming().studentId == request.auth.uid &&
+                          incoming().status in ['Not Started', 'Preparing']) ||
+                         (isAssignedEmployee(incoming().studentId) &&
+                          incoming().assignedEmployeeId == request.auth.uid)
+                       );
+
+      allow update: if isValidId(applicationId) &&
+                       isValidApplicationStatus(incoming().status) &&
+                       incoming().studentId == existing().studentId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) && (
+                         isAdmin() ||
+                         (isEmployee() && isEmployeeDocActive(request.auth.uid) &&
+                          existing().assignedEmployeeId == request.auth.uid &&
+                          incoming().assignedEmployeeId == existing().assignedEmployeeId &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'universityName', 'courseName', 'country', 'intake',
+                            'applicationDate', 'status', 'requiredDocuments',
+                            'deadline', 'counsellorRemarks', 'offerDetails', 'updatedAt'
+                          ])) ||
+                         (isStudent() && isStudentDocActive(request.auth.uid) &&
+                          existing().studentId == request.auth.uid &&
+                          incoming().status in ['Not Started', 'Preparing', 'Documents Pending'] &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'intake', 'requiredDocuments', 'status', 'updatedAt'
+                          ]))
+                       );
+
+      allow delete: if isAdmin();
+    }
+
+    // --- 5. STUDENT DOCUMENTS ---
+    match /documents/{documentId} {
+      allow get: if isValidId(documentId) && (
+        isAdmin() ||
+        (isStudent() && isStudentDocActive(request.auth.uid) && existing().studentId == request.auth.uid) ||
+        (isEmployee() && isEmployeeDocActive(request.auth.uid) && existing().assignedEmployeeId == request.auth.uid)
+      );
+      allow list: if isAdmin() ||
+        (isStudent() && isStudentDocActive(request.auth.uid) && resource.data.studentId == request.auth.uid) ||
+        (isEmployee() && isEmployeeDocActive(request.auth.uid) && resource.data.assignedEmployeeId == request.auth.uid);
+
+      allow create: if isValidId(documentId) &&
+                       incoming().category is string && incoming().category.size() >= 1 &&
+                       incoming().fileName is string && incoming().fileName.size() >= 1 && incoming().fileName.size() <= 255 &&
+                       incoming().fileSizeBytes is int && incoming().fileSizeBytes > 0 && incoming().fileSizeBytes <= 10485760 &&
+                       isValidDocumentStatus(incoming().status) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) && (
+                         isAdmin() ||
+                         (isStudent() && isStudentDocActive(request.auth.uid) &&
+                          incoming().studentId == request.auth.uid &&
+                          incoming().status == 'Pending' &&
+                          (!('reviewedBy' in incoming()) || incoming().reviewedBy == ''))
+                       );
+
+      allow update: if isValidId(documentId) &&
+                       isValidDocumentStatus(incoming().status) &&
+                       incoming().studentId == existing().studentId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) && (
+                         isAdmin() ||
+                         (isStudent() && isStudentDocActive(request.auth.uid) &&
+                          existing().studentId == request.auth.uid &&
+                          existing().status in ['Pending', 'Rejected', 'Reupload Required'] &&
+                          incoming().status == 'Pending' &&
+                          incoming().reviewedBy == '' &&
+                          incoming().rejectionReason == '' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'fileName', 'mimeType', 'fileSizeBytes', 'storagePath', 'downloadUrl',
+                            'status', 'rejectionReason', 'reviewedBy', 'reviewedByName', 'reviewedAt', 'updatedAt'
+                          ])) ||
+                         (isEmployee() && isEmployeeDocActive(request.auth.uid) &&
+                          existing().assignedEmployeeId == request.auth.uid &&
+                          incoming().status in ['Under Review', 'Verified', 'Rejected', 'Reupload Required'] &&
+                          incoming().reviewedBy == request.auth.uid &&
+                          isOptionalTimestamp(incoming(), 'reviewedAt') &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'status', 'rejectionReason', 'reviewedBy', 'reviewedByName', 'reviewedAt', 'updatedAt'
+                          ]))
+                       );
+
+      allow delete: if isAdmin() || (isStudent() && isStudentDocActive(request.auth.uid) && existing().studentId == request.auth.uid && existing().status != 'Verified');
+    }
+
+    // --- 6. APPOINTMENTS ---
+    match /appointments/{appointmentId} {
+      allow get: if isValidId(appointmentId) && (
+        isAdmin() ||
+        (isStudent() && isStudentDocActive(request.auth.uid) && existing().studentId == request.auth.uid) ||
+        (isEmployee() && isEmployeeDocActive(request.auth.uid) && existing().assignedEmployeeId == request.auth.uid)
+      );
+      allow list: if isAdmin() ||
+        (isStudent() && isStudentDocActive(request.auth.uid) && resource.data.studentId == request.auth.uid) ||
+        (isEmployee() && isEmployeeDocActive(request.auth.uid) && resource.data.assignedEmployeeId == request.auth.uid);
+
+      allow create: if isValidId(appointmentId) &&
+                       incoming().preferredDate is string && incoming().preferredDate.size() >= 1 &&
+                       incoming().preferredTime is string && incoming().preferredTime.size() >= 1 &&
+                       isValidAppointmentStatus(incoming().status) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) && (
+                         isAdmin() ||
+                         (isStudent() && isStudentDocActive(request.auth.uid) &&
+                          incoming().studentId == request.auth.uid &&
+                          incoming().status == 'Requested') ||
+                         (isAssignedEmployee(incoming().studentId) &&
+                          incoming().assignedEmployeeId == request.auth.uid)
+                       );
+
+      allow update: if isValidId(appointmentId) &&
+                       isValidAppointmentStatus(incoming().status) &&
+                       incoming().studentId == existing().studentId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) && (
+                         isAdmin() ||
+                         (isStudent() && isStudentDocActive(request.auth.uid) &&
+                          existing().studentId == request.auth.uid &&
+                          incoming().status in ['Rescheduled', 'Cancelled'] &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'preferredDate', 'preferredTime', 'notes', 'status', 'updatedAt'
+                          ])) ||
+                         (isEmployee() && isEmployeeDocActive(request.auth.uid) &&
+                          existing().assignedEmployeeId == request.auth.uid &&
+                          incoming().assignedEmployeeId == existing().assignedEmployeeId &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'preferredDate', 'preferredTime', 'status', 'followUpNotes', 'updatedAt'
+                          ]))
+                       );
+
+      allow delete: if isAdmin();
+    }
+
+    // --- 7. FOLLOW-UP TASKS ---
+    match /tasks/{taskId} {
+      allow get: if isValidId(taskId) && (
+        isAdmin() ||
+        (isStudent() && isStudentDocActive(request.auth.uid) && existing().studentId == request.auth.uid) ||
+        (isEmployee() && isEmployeeDocActive(request.auth.uid) && existing().assignedEmployeeId == request.auth.uid)
+      );
+      allow list: if isAdmin() ||
+        (isStudent() && isStudentDocActive(request.auth.uid) && resource.data.studentId == request.auth.uid) ||
+        (isEmployee() && isEmployeeDocActive(request.auth.uid) && resource.data.assignedEmployeeId == request.auth.uid);
+
+      allow create: if isValidId(taskId) &&
+                       incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 160 &&
+                       isValidTaskStatus(incoming().status) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) && (
+                         isAdmin() ||
+                         (isAssignedEmployee(incoming().studentId) &&
+                          incoming().assignedEmployeeId == request.auth.uid)
+                       );
+
+      allow update: if isValidId(taskId) &&
+                       isValidTaskStatus(incoming().status) &&
+                       incoming().studentId == existing().studentId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) && (
+                         isAdmin() ||
+                         (isStudent() && isStudentDocActive(request.auth.uid) &&
+                          existing().studentId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+                         (isEmployee() && isEmployeeDocActive(request.auth.uid) &&
+                          existing().assignedEmployeeId == request.auth.uid &&
+                          incoming().assignedEmployeeId == existing().assignedEmployeeId &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'title', 'description', 'dueDate', 'status', 'outcomeNotes', 'updatedAt'
+                          ]))
+                       );
+
+      allow delete: if isAdmin();
+    }
+
+    // --- 8. NOTIFICATIONS ---
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && (
+        isAdmin() ||
+        (isAccountActive() && existing().targetUserId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isAccountActive() && resource.data.targetUserId == request.auth.uid);
+
+      allow create: if isValidId(notificationId) &&
+                       incoming().targetUserId is string && incoming().targetUserId.size() >= 1 &&
+                       incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 200 &&
+                       incoming().message is string && incoming().message.size() >= 1 && incoming().message.size() <= 1000 &&
+                       incoming().read is bool &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) && (
+                         isAdmin() ||
+                         isAssignedEmployee(incoming().targetUserId) ||
+                         (isAccountActive() && incoming().targetUserId == request.auth.uid)
+                       );
+
+      allow update: if isValidId(notificationId) &&
+                       isValidTimestamp(incoming().updatedAt) && (
+                         isAdmin() ||
+                         (isAccountActive() && existing().targetUserId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']))
+                       );
+
+      allow delete: if isAdmin() || (isAccountActive() && existing().targetUserId == request.auth.uid);
+    }
+
+    // --- 9. ADMIN-MANAGED CATALOGUE ---
+    match /catalogue_countries/{countryId} {
+      allow read: if isAccountActive();
+      allow write: if isAdmin() && isValidId(countryId);
+    }
+
+    match /catalogue_universities/{universityId} {
+      allow read: if isAccountActive();
+      allow write: if isAdmin() && isValidId(universityId);
+    }
+
+    // --- 10. SYSTEM SETTINGS & AUDIT LOGS (ADMIN ONLY) ---
+    match /system_settings/{settingId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /audit_logs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() &&
+                       incoming().actorUid == request.auth.uid &&
+                       incoming().action is string && incoming().action.size() >= 1 &&
+                       isValidTimestamp(incoming().createdAt);
+      allow update, delete: if false;
+    }
+  }
+}

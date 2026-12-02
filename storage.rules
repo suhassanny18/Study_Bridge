@@ -1,0 +1,54 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Global deny by default
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAccountActive() {
+      return isSignedIn() && (
+        !('status' in request.auth.token) || request.auth.token.status == 'Active'
+      );
+    }
+
+    function role() {
+      return isSignedIn() && ('role' in request.auth.token) ? request.auth.token.role : '';
+    }
+
+    function isAdmin() {
+      return isAccountActive() && role() == 'admin';
+    }
+
+    function isStudentOwner(studentId) {
+      return isAccountActive() && role() == 'student' && request.auth.uid == studentId;
+    }
+
+    function isAssignedEmployee(studentId) {
+      return isAccountActive() && role() == 'employee' &&
+        firestore.get(
+          /databases/ai-studio-android-studybri-4a84ed63-28ed-4859-8713-0d87154042d6/documents/users/$(studentId)
+        ).data.assignedEmployeeId == request.auth.uid;
+    }
+
+    function isValidDocumentUpload() {
+      return request.resource != null &&
+             request.resource.size > 0 &&
+             request.resource.size <= 10 * 1024 * 1024 &&
+             request.resource.contentType.matches(
+               '^(application/pdf|image/jpeg|image/png|application/msword|application/vnd\\.openxmlformats-officedocument\\.wordprocessingml\\.document)$'
+             );
+    }
+
+    match /student_documents/{studentId}/{docId}/{fileName} {
+      allow read: if isAdmin() || isStudentOwner(studentId) || isAssignedEmployee(studentId);
+      allow create, update: if (isStudentOwner(studentId) || isAdmin()) && isValidDocumentUpload();
+      allow delete: if isAdmin() || isStudentOwner(studentId);
+    }
+  }
+}

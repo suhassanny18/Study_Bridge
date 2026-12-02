@@ -1,0 +1,1281 @@
+The correct approach is to keep **one Firebase Authentication system but create three separate role-based portals**.
+
+Use these rules:
+
+- **Student:** Can register independently and access only their own study-abroad information.
+- **Employee:** Can log in only with an account created by an admin. Can manage assigned students.
+- **Admin:** Can manage the entire system, employees, students, leads, and operations.
+
+One critical security rule: selecting "Admin" on the login screen must never make someone an admin. The actual role must be verified using trusted Firebase server-side role assignments.
+
+## **1. Implementation plan**
+
+I recommend implementing this in six phases.
+
+| Phase | Work                                                              | Expected result                                                   |
+| ----- | ----------------------------------------------------------------- | ----------------------------------------------------------------- |
+| 1     | Remove Google Sign-In and implement email/password authentication | Three role-based login options                                    |
+| 2     | Implement secure role management and Firestore rules              | Student, Employee, and Admin permissions                          |
+| 3     | Build Student Portal                                              | Students can manage their complete study-abroad journey           |
+| 4     | Build Employee Portal                                             | Employees can manage their assigned students and counselling work |
+| 5     | Build Admin Portal                                                | Admin can manage employees, students, leads, and the system       |
+| 6     | Integration, testing, and APK build                               | All portals work with correct permissions                         |
+
+**Important implementation decisions:**
+
+- Retain Firebase Authentication, but replace Google Sign-In with email/password.
+- Student registration is public.
+- Employee and Admin registration must not be public.
+- Admin creates employee accounts.
+- Create the first admin through a secure one-time Admin SDK setup process.
+- Use Firebase custom claims for authoritative role verification.
+- Preserve your existing AI Counsellor, university recommendations, roadmap, budget estimator, branding, and Firebase data.
+
+## **2. Complete prompt for Gemini in AI Studio**
+
+Copy the entire prompt below and give it to your AI Studio coding agent.
+
+# STUDY BRIDZ — ROLE-BASED MULTI-PORTAL IMPLEMENTATION
+
+## 1. PROJECT CONTEXT
+
+You are working on an existing native Android application called **Study Bridz — AI Study Abroad Counsellor**.
+
+The application has already been implemented and tested in Android Studio using:
+
+- Kotlin
+- Jetpack Compose
+- Material 3
+- Firebase Authentication
+- Cloud Firestore
+- Firebase AI Logic
+- Gemini Flash
+- Firebase App Check
+- Jetpack Navigation Compose
+- Kotlin Coroutines and Flows
+
+Application ID: `com.aistudio.studybridz.rxkmpq`
+
+The existing project already contains:
+
+- Firebase backend configuration.
+- Firestore database and deployed security rules.
+- AI Counsellor with streaming responses.
+- Student profile management.
+- AI university recommendations.
+- Country guides.
+- Budget and scholarship estimator.
+- IELTS, TOEFL, and PTE guidance.
+- Personalized eight-stage roadmap.
+- University shortlisting.
+- Counselling lead submission.
+- Study Bridz branding, fonts, colors, and illustrations.
+
+The existing project has successfully compiled and generated an APK.
+
+**Your task is to transform this existing application into a complete three-role platform with separate Student, Employee, and Admin portals.**
+
+Do not create a new application from scratch. Work with the existing source code and architecture.
+
+---
+
+# 2. PRIMARY OBJECTIVE
+
+Remove Google Sign-In completely from the application's authentication experience.
+
+Replace it with email-and-password authentication and implement three distinct roles:
+
+1. STUDENT
+2. EMPLOYEE
+3. ADMIN
+
+Each role must have:
+
+- Its own login experience.
+- Its own dashboard.
+- Its own navigation menu.
+- Its own modules.
+- Its own data-access permissions.
+- Its own permitted actions.
+
+All three roles must use the same Firebase project and backend.
+
+The application must automatically redirect authenticated users to the correct portal based on their verified Firebase role.
+
+## Authentication design
+
+Create a polished authentication screen with three role selections:
+
+- Student
+- Employee
+- Admin
+
+Use a shared email-and-password login interface with the selected role clearly displayed.
+
+The authentication screen must support:
+
+- Email address.
+- Password.
+- Show/hide password.
+- Login.
+- Forgot password.
+- Student registration.
+- Appropriate validation.
+- Loading states.
+- Firebase authentication error messages.
+- Email verification where appropriate.
+
+### Student authentication
+
+Students must be able to:
+
+- Register using their name, email, and password.
+- Confirm their password.
+- Verify their email.
+- Log in.
+- Reset forgotten passwords.
+- Sign out.
+
+A new student must automatically receive the `student` role through a trusted server-side process.
+
+### Employee authentication
+
+Employees must:
+
+- Log in using their registered email and password.
+- Access the Employee Portal only.
+- Reset their passwords.
+- Sign out.
+
+There must be no public Employee registration option.
+
+Employee accounts must be created by an authorized Admin.
+
+### Admin authentication
+
+Admins must:
+
+- Log in using their registered email and password.
+- Access the Admin Portal only.
+- Reset their passwords.
+- Sign out.
+
+There must be no public Admin registration option.
+
+Never create a default admin account with hardcoded credentials.
+
+Provide a secure one-time Admin SDK bootstrap procedure to assign the first administrator.
+
+### Important authentication security requirement
+
+The role selected on the login screen is only a user-interface selection.
+
+It must NOT determine the user's actual permissions.
+
+After Firebase authentication:
+
+1. Retrieve the authenticated user's Firebase ID token.
+2. Refresh and read the trusted custom claims.
+3. Verify the actual role.
+4. Compare the actual role with the selected portal.
+5. Reject access if the roles do not match.
+6. Navigate to the corresponding portal only after successful verification.
+
+Use the canonical role strings:
+
+- `student`
+- `employee`
+- `admin`
+
+Never allow a client to promote itself to Employee or Admin by editing a Firestore document.
+
+---
+
+# 3. BACKEND AND ROLE MANAGEMENT
+
+Implement secure role-based access using Firebase custom claims.
+
+Use Firebase Cloud Functions with the Firebase Admin SDK for privileged operations.
+
+Implement the following backend operations:
+
+### A. Student registration
+
+When a student registers:
+
+- Create the Firebase Authentication account.
+- Assign the `student` custom claim through a trusted backend process.
+- Create the student's Firestore profile.
+- Initialize the default student profile fields.
+- Preserve the authenticated UID as the unique student identifier.
+
+Students must never be able to modify their own role.
+
+### B. Employee account creation
+
+Implement an authenticated Cloud Function for creating employees.
+
+Only an authenticated Admin must be allowed to call this function.
+
+The function should:
+
+- Validate the caller's Admin role.
+- Create the employee's Firebase Authentication account.
+- Assign the `employee` custom claim.
+- Create the employee Firestore profile.
+- Store their name, email, contact details, designation, and account status.
+- Return a safe success or error response.
+
+Do not create employee accounts directly from untrusted Android client code using administrative privileges.
+
+### C. Admin role management
+
+Implement secure administrator management.
+
+Only an existing Admin can perform privileged role-management operations.
+
+The first Admin must be provisioned through a documented one-time Admin SDK bootstrap script that runs outside the Android application.
+
+Never place service-account credentials, private keys, or administrative secrets inside the Android project.
+
+### D. Account status
+
+Support these account states:
+
+- Active
+- Inactive
+- Suspended
+
+Inactive or suspended accounts must not be allowed to access protected application data.
+
+### E. Firestore role security
+
+Update the existing Firestore security rules.
+
+Use verified Firebase authentication claims and ownership/assignment checks.
+
+The security model must enforce:
+
+**Student**
+
+- Read and write only their own permitted profile and personal data.
+- Read and write only their own chat history.
+- Manage their own university shortlist.
+- Manage their own roadmap progress.
+- Submit their own counselling leads.
+- Access only their own application and document records.
+
+**Employee**
+
+- Access only students assigned to them.
+- View and update permitted student counselling information.
+- Manage assigned enquiries, applications, appointments, and document reviews.
+- Cannot create Admin accounts.
+- Cannot modify roles or system-wide permissions.
+- Cannot access unrelated students.
+
+**Admin**
+
+- Access all authorized management records.
+- Create, deactivate, and manage employee accounts.
+- View and manage students.
+- Assign students to employees.
+- Manage leads and operational records.
+- Manage application and appointment workflows.
+- View authorized system reports.
+
+Prevent all unauthorized access, including direct Firestore requests made outside the app.
+
+Preserve the existing five user-scoped collections and their working security tests. Extend or migrate the schema safely rather than deleting existing data.
+
+Also introduce Firebase Storage security rules if document uploading is implemented.
+
+---
+
+# 4. STUDENT PORTAL
+
+Create a dedicated Student Portal.
+
+After a successful Student login, display a Student Dashboard.
+
+The Student Portal must contain the following modules.
+
+## Module 1: Student Dashboard
+
+Display:
+
+- Welcome message with student name.
+- Profile completion percentage.
+- Assigned counsellor information, when available.
+- Current application progress.
+- Roadmap completion percentage.
+- Upcoming appointments.
+- Pending document uploads.
+- Important application deadlines.
+- Recent notifications.
+
+Use clean dashboard cards and useful progress indicators.
+
+## Module 2: AI Counsellor
+
+Preserve the existing AI Counsellor implementation.
+
+Retain:
+
+- Existing Study Bridz system prompt.
+- Student profile context.
+- Streaming Gemini responses.
+- Conversation history.
+- Markdown and table rendering.
+- Quick prompts.
+- Profile synchronization.
+- New conversation functionality.
+
+The counsellor must answer using the authenticated student's profile.
+
+Do not mix information belonging to different students.
+
+## Module 3: My Student Profile
+
+Allow students to manage their own profile.
+
+Include:
+
+- Full name.
+- Email.
+- Phone number.
+- Academic qualification.
+- Previous education.
+- Graduation year.
+- Percentage or CGPA.
+- Backlogs, where relevant.
+- Preferred countries.
+- Preferred courses.
+- Study budget.
+- English proficiency test.
+- IELTS/TOEFL/PTE scores, where available.
+- Target intake.
+
+Do not request unnecessary sensitive personal information.
+
+## Module 4: Explore
+
+Preserve the existing Explore module and its four sections.
+
+### Universities
+
+- AI university recommendations.
+- Ambitious universities.
+- Target universities.
+- Safer options.
+- University details.
+- Shortlisting.
+
+### Countries
+
+- Existing eight country guides.
+- Tuition information.
+- Living costs.
+- Admission guidance.
+- Country comparisons.
+
+### Budget and Aid
+
+- Local currency estimates.
+- INR estimates.
+- Low, Moderate, and High budget scenarios.
+- Scholarships.
+- Funding guidance.
+
+### English Tests
+
+- IELTS.
+- TOEFL.
+- PTE.
+- Preparation information.
+- Exam guidance.
+
+## Module 5: University Shortlist
+
+Students should be able to:
+
+- Save universities.
+- Remove universities.
+- View saved universities.
+- Compare selected universities.
+- View tuition and living costs.
+- View eligibility information.
+- View available intakes.
+- View official university websites.
+
+All shortlist records must belong to the authenticated student.
+
+## Module 6: Study Roadmap
+
+Preserve the existing eight-stage roadmap.
+
+Students should be able to:
+
+- View all eight stages.
+- View stage descriptions.
+- View tasks.
+- Mark tasks as completed.
+- View overall progress.
+- View deadlines.
+- View AI-personalized roadmap information.
+
+Employees should be able to review progress for their assigned students.
+
+## Module 7: Applications
+
+Introduce an application tracking module.
+
+Allow students to view applications associated with their account.
+
+Each application should contain:
+
+- University.
+- Course.
+- Country.
+- Intake.
+- Application date.
+- Current status.
+- Required documents.
+- Application deadline.
+- Counsellor remarks.
+
+Use clear application statuses:
+
+- Not Started
+- Preparing
+- Documents Pending
+- Submitted
+- Under Review
+- Offer Received
+- Conditional Offer
+- Rejected
+- Accepted
+- Visa Process
+- Completed
+
+Students should have appropriate access to their own application records.
+
+Employees should be able to update permitted application statuses for assigned students.
+
+## Module 8: Documents
+
+Implement a document management module.
+
+Students must be able to:
+
+- Upload documents.
+- View uploaded documents.
+- See verification status.
+- Replace rejected documents.
+- View rejection reasons.
+
+Suggested document categories:
+
+- Passport.
+- Academic transcripts.
+- Degree certificates.
+- Resume.
+- English test scores.
+- Statement of Purpose.
+- Letters of Recommendation.
+- Financial documents.
+- Other supporting documents.
+
+Use Firebase Storage for actual file storage and Firestore for document metadata.
+
+Implement file-type and file-size validation.
+
+Suggested statuses:
+
+- Pending
+- Under Review
+- Verified
+- Rejected
+- Reupload Required
+
+Only the student, assigned employee, and authorized Admin should access the relevant documents.
+
+## Module 9: Appointments
+
+Students should be able to:
+
+- Request a counselling appointment.
+- Select a preferred date and time.
+- View upcoming appointments.
+- View appointment status.
+- Request rescheduling.
+- Cancel an appointment where permitted.
+
+Appointment statuses:
+
+- Requested
+- Confirmed
+- Rescheduled
+- Completed
+- Cancelled
+
+## Module 10: Notifications
+
+Display:
+
+- Appointment updates.
+- Document verification updates.
+- Application status changes.
+- Upcoming deadlines.
+- Employee messages.
+- Important announcements.
+
+Notifications must be restricted to the appropriate user.
+
+---
+
+# 5. EMPLOYEE PORTAL
+
+Create a separate Employee Portal.
+
+After a successful Employee login, display the Employee Dashboard.
+
+The purpose of this portal is to allow Study Bridz counsellors and employees to manage their assigned students and daily counselling operations.
+
+## Module 1: Employee Dashboard
+
+Display:
+
+- Welcome message.
+- Total assigned students.
+- New assigned enquiries.
+- Pending follow-ups.
+- Pending document reviews.
+- Applications in progress.
+- Upcoming appointments.
+- Tasks due today.
+- Recent activities.
+
+All statistics must reflect the authenticated employee's permitted data.
+
+## Module 2: Assigned Students
+
+Create a student management interface for employees.
+
+Employees should be able to:
+
+- View their assigned students.
+- Search students.
+- Filter students by status.
+- Open student profiles.
+- View academic information.
+- View study preferences.
+- View budgets.
+- View English proficiency information.
+- Review student roadmaps.
+- Review applications.
+- View permitted documents.
+
+Employees must not access students assigned to other employees unless explicitly authorized.
+
+## Module 3: Enquiries and Leads
+
+Display counselling enquiries and newly submitted leads.
+
+Employees should be able to:
+
+- View leads assigned to them.
+- View student contact information.
+- Review enquiry details.
+- Update lead status.
+- Add follow-up remarks.
+- Record contact history.
+- Schedule follow-ups.
+
+Lead statuses:
+
+- New
+- Contacted
+- Counselling Scheduled
+- In Progress
+- Converted
+- Not Interested
+- Closed
+
+Only Admins should assign or reassign leads across employees.
+
+## Module 4: Counselling Workspace
+
+Create a dedicated counselling workspace for each assigned student.
+
+Display:
+
+- Student profile.
+- Academic background.
+- Preferred destination.
+- Budget.
+- Target intake.
+- English test details.
+- University interests.
+- Eligibility information.
+- Previous counselling notes.
+
+Provide facilities to:
+
+- Add internal counselling notes.
+- Record counselling outcomes.
+- Add recommendations.
+- Suggest suitable universities.
+- Update student progress.
+- Schedule follow-ups.
+
+Clearly distinguish internal employee notes from information visible to students.
+
+## Module 5: Application Management
+
+Employees should be able to:
+
+- View applications belonging to assigned students.
+- Create application records where permitted.
+- Update application status.
+- Add counselling remarks.
+- Track deadlines.
+- Review pending requirements.
+- Record offer updates.
+
+Every application must have a linked student ID and assigned employee relationship.
+
+## Module 6: Document Review
+
+Employees should be able to:
+
+- View documents of assigned students.
+- Download or preview permitted documents.
+- Verify documents.
+- Reject incorrect documents.
+- Request reuploads.
+- Add rejection reasons.
+- Record verification timestamps.
+
+A document must not be marked Verified without an actual review action.
+
+## Module 7: Roadmap and Tasks
+
+Employees should be able to:
+
+- Review assigned students' eight-stage roadmaps.
+- Monitor completion percentages.
+- Add counselling follow-up tasks.
+- Set deadlines.
+- Record task outcomes.
+- Identify students who are falling behind.
+
+Students should be able to see appropriate assigned tasks and updates.
+
+## Module 8: Appointments and Follow-ups
+
+Provide:
+
+- Appointment calendar.
+- Pending appointment requests.
+- Confirm/reschedule/cancel actions.
+- Follow-up reminders.
+- Student contact history.
+- Completed appointment history.
+
+## Module 9: Employee Reports
+
+Display reports limited to the authenticated employee's permitted records.
+
+Examples:
+
+- Assigned student count.
+- Lead conversion.
+- Applications by status.
+- Document review performance.
+- Pending follow-ups.
+- Monthly counselling activity.
+
+Employees must not see organization-wide confidential reports.
+
+---
+
+# 6. ADMIN PORTAL
+
+Create a dedicated Admin Portal.
+
+After a successful Admin login, display the complete organization-level management dashboard.
+
+The Admin is responsible for managing the entire Study Bridz platform.
+
+## Module 1: Admin Dashboard
+
+Display organization-level statistics:
+
+- Total students.
+- Active students.
+- Total employees.
+- Active employees.
+- New enquiries.
+- Assigned enquiries.
+- Converted leads.
+- Applications in progress.
+- Offers received.
+- Pending document reviews.
+- Upcoming appointments.
+- Monthly enrolment statistics.
+
+Use charts and cards where they improve understanding.
+
+All numbers must come from real Firebase data, not hardcoded sample values.
+
+## Module 2: Employee Management
+
+This is a critical Admin module.
+
+Admin should be able to:
+
+- Add employee.
+- Create employee login credentials securely.
+- View all employees.
+- Edit employee profiles.
+- Change employee designation.
+- Activate/deactivate employees.
+- View assigned students.
+- Assign students.
+- Reassign students.
+- Monitor employee performance.
+
+New employee creation must use the secure Cloud Function implemented in the backend.
+
+Never store employee passwords in Firestore.
+
+## Module 3: Student Management
+
+Admin should be able to:
+
+- View all registered students.
+- Search students.
+- Filter students.
+- View student profiles.
+- Edit permitted profile information.
+- View student application progress.
+- View roadmaps.
+- View documents.
+- View counselling history.
+- Assign an employee.
+- Reassign an employee.
+- Activate or suspend an account where appropriate.
+
+## Module 4: Lead Management
+
+Admin should be able to:
+
+- View all counselling leads.
+- View new enquiries.
+- View lead details.
+- Assign leads to employees.
+- Reassign leads.
+- Monitor lead status.
+- Track conversion.
+- View follow-up activity.
+- Filter by employee and status.
+
+## Module 5: Application Oversight
+
+Admin should be able to:
+
+- View all student applications.
+- Filter by country.
+- Filter by university.
+- Filter by status.
+- View application deadlines.
+- Monitor offer statuses.
+- Identify delayed applications.
+- View employee handling information.
+
+## Module 6: Document Oversight
+
+Admin should be able to:
+
+- View all authorized student documents.
+- Monitor pending reviews.
+- View verification history.
+- Review rejected documents.
+- Track missing documents.
+- View employee review activity.
+
+## Module 7: Appointment Management
+
+Admin should be able to:
+
+- View all appointments.
+- View employee calendars.
+- Assign appointments.
+- Reschedule appointments.
+- Cancel appointments.
+- Monitor completed sessions.
+- View pending appointment requests.
+
+## Module 8: Study Abroad Catalogue Management
+
+Provide administrative management facilities for:
+
+- Countries.
+- Universities.
+- Courses.
+- Tuition information.
+- Admission requirements.
+- Intake information.
+- Scholarship information.
+- English test guidance.
+
+Preserve the existing eight country guides and existing university-related functionality.
+
+Do not remove existing catalogue information during implementation.
+
+## Module 9: Reports and Analytics
+
+Provide organization-wide reports:
+
+- Student registrations.
+- Enquiry conversion.
+- Employee performance.
+- Country preferences.
+- University preferences.
+- Application status distribution.
+- Offer conversion.
+- Document completion.
+- Appointment statistics.
+
+Use actual Firestore data.
+
+Add CSV export only where it can be implemented reliably.
+
+## Module 10: System Settings and Audit Logs
+
+Provide appropriate system administration facilities.
+
+Include:
+
+- User account status management.
+- Authorized role management.
+- Basic application settings.
+- Administrative activity logs.
+- Employee assignment history.
+- Important record update history.
+
+Audit logs must not be editable by ordinary students or employees.
+
+---
+
+# 7. DATA MODEL AND FIRESTORE DESIGN
+
+Inspect the current Firestore structure before introducing new collections.
+
+The existing student collections must continue to work:
+
+- `/users/{userId}`
+- `/users/{userId}/messages/{messageId}`
+- `/users/{userId}/shortlist/{universityId}`
+- `/users/{userId}/roadmap_stages/{stageId}`
+- `/users/{userId}/leads/{leadId}`
+
+Extend the current schema where necessary.
+
+Introduce additional structures for employee and administrative functionality.
+
+Suggested structures:
+
+- `/employees/{employeeId}`
+- `/leads/{leadId}`
+- `/applications/{applicationId}`
+- `/appointments/{appointmentId}`
+- `/documents/{documentId}`
+- `/tasks/{taskId}`
+- `/notifications/{notificationId}`
+- `/audit_logs/{logId}`
+
+Use consistent references:
+
+- `studentId`
+- `employeeId`
+- `assignedEmployeeId`
+- `createdAt`
+- `updatedAt`
+- `status`
+
+Every record must have clear ownership and access rules.
+
+Do not duplicate student information unnecessarily.
+
+Use Firestore transactions or batches where multiple related updates must remain consistent.
+
+Use server timestamps for trusted timestamps.
+
+Create required Firestore indexes.
+
+Maintain compatibility with existing repository and model code wherever possible.
+
+---
+
+# 8. ANDROID ARCHITECTURE AND UI REQUIREMENTS
+
+Keep the existing native Android Kotlin and Jetpack Compose architecture.
+
+Do not migrate the project to Flutter, React Native, or another technology.
+
+Use a maintainable separation between:
+
+- Authentication.
+- Role management.
+- Repositories.
+- ViewModels.
+- Domain models.
+- UI screens.
+- Navigation.
+
+Use the existing project conventions rather than unnecessarily introducing new frameworks.
+
+Create separate navigation graphs or equivalent role-protected navigation structures.
+
+Student navigation must never expose Employee or Admin modules.
+
+Employee navigation must never expose Admin modules.
+
+Admin navigation must expose administrative functionality.
+
+On logout or account switching:
+
+- Clear the authenticated session.
+- Stop old user-scoped listeners.
+- Clear previous user's screen state.
+- Prevent back navigation into protected screens.
+- Load the next user's data only after authentication and role verification.
+
+Update the existing MainActivity authentication flow and the current `key(uid)` ViewModel lifecycle logic to account for both UID and verified role.
+
+## Design requirements
+
+Maintain the existing Study Bridz visual identity.
+
+Preserve:
+
+- Sapphire Navy.
+- Terracotta Amber.
+- Botanical Emerald.
+- Warm Ivory.
+- Dark mode.
+- Playfair Display.
+- Plus Jakarta Sans.
+- JetBrains Mono.
+- Existing launcher icon.
+- Existing illustrations.
+
+Use a professional, polished, modern education-consultancy interface.
+
+Each portal must have a recognizable visual identity while remaining part of the same Study Bridz application.
+
+Support different screen sizes using adaptive layouts.
+
+Provide:
+
+- Responsive dashboards.
+- Proper empty states.
+- Loading indicators.
+- Error states.
+- Confirmation dialogs for important actions.
+- Search and filtering.
+- Accessible labels.
+- Consistent spacing.
+- Proper form validation.
+
+Do not use placeholder dashboards with fake statistics.
+
+Connect every displayed value and action to its actual ViewModel and Firebase repository implementation.
+
+---
+
+# 9. GOOGLE AUTHENTICATION REMOVAL
+
+Remove the Google Sign-In implementation from the Android application's authentication flow.
+
+Inspect and clean up:
+
+- `GoogleAuthHelper.kt`
+- `AuthScreen.kt`
+- Credential Manager integration.
+- Google ID Sign-In integration.
+- Google-specific authentication state.
+- Google-specific UI buttons.
+- Unused Google authentication dependencies.
+
+Remove unused dependencies such as:
+
+- `credentials`
+- `credentials-play-services`
+- `googleid`
+
+Retain:
+
+- Firebase Authentication.
+- Firebase BoM.
+- Firebase AI Logic.
+- Cloud Firestore.
+- Firebase App Check.
+- Navigation Compose.
+- Other dependencies still used by the application.
+
+Important:
+
+Do not accidentally remove the Google Services Gradle plugin or `google-services.json`. They are part of Firebase project configuration and are not the same thing as the Google Sign-In UI.
+
+Do not delete existing Firebase users or student data.
+
+Existing Google-only accounts may require a documented account-migration process before Google Sign-In is disabled in Firebase Authentication. Do not silently create duplicate accounts or assign roles based only on an email address.
+
+Once the new authentication system is verified, document how to disable the Google provider in Firebase Console.
+
+---
+
+# 10. IMPLEMENTATION SEQUENCE
+
+Work in the following order.
+
+### Phase 1 — Project audit and authentication replacement
+
+1. Inspect the complete existing project.
+2. Identify all Google Sign-In dependencies and references.
+3. Identify current authentication and navigation architecture.
+4. Implement email/password authentication.
+5. Create the three-role login interface.
+6. Implement password reset and student registration.
+7. Implement the verified-role session flow.
+8. Remove unused Google authentication code.
+
+Build and test before moving forward.
+
+### Phase 2 — Backend security and role management
+
+1. Implement Firebase custom claims.
+2. Implement student role provisioning.
+3. Implement secure employee account creation.
+4. Implement first-admin bootstrap.
+5. Implement account status management.
+6. Update Firestore security rules.
+7. Add Storage security rules if needed.
+8. Expand Firestore emulator tests.
+9. Verify unauthorized role escalation is impossible.
+
+### Phase 3 — Student Portal
+
+1. Implement Student Dashboard.
+2. Integrate existing AI Counsellor.
+3. Integrate Student Profile.
+4. Integrate Explore.
+5. Implement University Shortlist.
+6. Integrate the eight-stage Roadmap.
+7. Implement Applications.
+8. Implement Documents.
+9. Implement Appointments.
+10. Implement Notifications.
+
+### Phase 4 — Employee Portal
+
+1. Implement Employee Dashboard.
+2. Implement Assigned Students.
+3. Implement Leads and Enquiries.
+4. Implement Counselling Workspace.
+5. Implement Application Management.
+6. Implement Document Review.
+7. Implement Roadmap and Tasks.
+8. Implement Appointments and Follow-ups.
+9. Implement Employee Reports.
+
+### Phase 5 — Admin Portal
+
+1. Implement Admin Dashboard.
+2. Implement Employee Management.
+3. Implement Student Management.
+4. Implement Lead Management.
+5. Implement Application Oversight.
+6. Implement Document Oversight.
+7. Implement Appointment Management.
+8. Implement Catalogue Management.
+9. Implement Reports and Analytics.
+10. Implement System Settings and Audit Logs.
+
+### Phase 6 — Integration and testing
+
+1. Test all three login flows.
+2. Test registration and password reset.
+3. Test role verification.
+4. Test navigation restrictions.
+5. Test Firestore permissions.
+6. Test employee-to-student assignment.
+7. Test lead assignment.
+8. Test application updates.
+9. Test document uploading and review.
+10. Test account suspension.
+11. Test sign-out and account switching.
+12. Run existing and new unit tests.
+13. Run Firestore emulator tests.
+14. Run the complete Android debug APK build.
+
+---
+
+# 11. TESTING AND ACCEPTANCE CRITERIA
+
+Do not consider the implementation complete until the following requirements pass.
+
+### Authentication tests
+
+- A student can register and log in.
+- An employee can log in only with a provisioned account.
+- An admin can log in only with a provisioned account.
+- A student cannot enter the Employee Portal.
+- A student cannot enter the Admin Portal.
+- An employee cannot enter the Admin Portal.
+- Selecting Admin on the login screen does not grant Admin privileges.
+- Unauthenticated users cannot access protected screens.
+- Suspended users cannot access protected data.
+- Password reset works.
+- Logout clears the authenticated session.
+
+### Firestore security tests
+
+Test at least these cases:
+
+1. Student A cannot read Student B's profile.
+2. Student A cannot update Student B's roadmap.
+3. Student A cannot access Student B's documents.
+4. Employee A cannot access a student assigned to Employee B.
+5. Employee cannot assign themselves the Admin role.
+6. Employee cannot create another employee account.
+7. Admin can access authorized organization-wide records.
+8. Unauthenticated access is rejected.
+9. Students cannot change their own role.
+10. Employees cannot modify administrative settings.
+
+### Functional tests
+
+- Student dashboard displays real student information.
+- Existing AI Counsellor still works.
+- University shortlisting still works.
+- Roadmap progress persists.
+- Employee sees only assigned students.
+- Admin can create employees.
+- Admin can assign students to employees.
+- Employees can update assigned applications.
+- Employees can review permitted documents.
+- Students see appropriate status updates.
+- Admin reports use real Firestore information.
+
+### Build verification
+
+Execute the relevant project checks, including:
+
+`gradle :app:compileDebugKotlin`
+
+`gradle :app:testDebugUnitTest`
+
+`node --test firestore.test.js`
+
+`gradle :app:assembleDebug`
+
+Use the correct project working directory and available environment.
+
+Do not claim that a test, Firebase deployment, or APK build succeeded unless it actually ran successfully.
+
+---
+
+# 12. STRICT DEVELOPMENT RULES
+
+These rules are mandatory.
+
+1. Do not rebuild the application from scratch.
+2. Do not remove working features.
+3. Do not remove existing Firebase data.
+4. Do not change the application ID.
+5. Do not break existing AI Counsellor functionality.
+6. Do not replace real Firebase operations with hardcoded sample data.
+7. Do not hardcode admin credentials.
+8. Never store passwords in Firestore.
+9. Never expose Firebase Admin SDK credentials in Android.
+10. Never trust client-controlled role fields.
+11. Never rely only on hiding navigation items for authorization.
+12. Enforce permissions in Firestore and Storage security rules.
+13. Use Cloud Functions for privileged account-management operations.
+14. Keep the code modular and maintainable.
+15. Avoid unnecessary dependencies.
+16. Reuse existing models, repositories, and ViewModels whenever reasonable.
+17. Preserve existing branding and UI assets.
+18. Compile and test incrementally.
+19. Fix errors before proceeding to the next phase.
+20. Do not report unimplemented functionality as completed.
+
+If an operation requires manual Firebase Console configuration or deployment, clearly identify it and provide exact instructions.
+
+If an implementation cannot be completed because the required Firebase service is not configured, explain the blocker instead of creating a fake implementation.
+
+---
+
+# 13. FINAL DELIVERABLES
+
+At the end, provide:
+
+1. A summary of all modified files.
+2. A summary of all newly created files.
+3. The final Firestore data structure.
+4. The final role and permission matrix.
+5. Cloud Functions implementation details.
+6. Firebase Console configuration steps.
+7. Admin bootstrap instructions.
+8. Firestore and Storage deployment commands.
+9. Test results.
+10. APK build status.
+11. Any remaining manual tasks.
+
+For each phase, report:
+
+- What was implemented.
+- Which files were changed.
+- Which tests were executed.
+- Whether the tests passed.
+- Any unresolved issues.
+
+**Start by auditing the existing project. Then implement Phase 1. Continue through the phases in sequence, preserving all previously working features. Do not stop after producing a plan or UI mockup. Implement functional authentication, backend security, and all three role-based portals.**
+
+## **3. Expected final application structure**
+
+This is how the finished application should behave.
+
+# **Study Bridz**
+
+AI Study Abroad Counsellor
+
+One Android application · Three portals
+
+**Student**
+
+Profile, AI Counsellor, Universities, Roadmap, Applications, Documents
+
+**Employee**
+
+Assigned Students, Leads, Counselling, Applications, Document Review
+
+**Admin**
+
+Employees, Students, Assignments, Analytics, Settings, Reports
+
+**Firebase Backend**
+
+Authentication · Custom Claims · Firestore · Storage · Cloud Functions · App Check
+
+## **4. One important instruction before running the prompt**
+
+Do not ask Gemini to implement all three portals in one uncontrolled code-generation step. Give it the complete prompt, but make it follow the six phases in sequence.
+
+Pay particular attention to **Phase 2: Backend Security and Role Management**. A visually separate Student, Employee, and Admin dashboard is not enough. The Firestore rules and trusted role assignment must prevent users from accessing data belonging to other roles.
+
+Your target is a functioning role-based Study Bridz management system, not just three different dashboard designs.
